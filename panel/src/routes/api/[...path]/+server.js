@@ -19,6 +19,16 @@ import {
 	palCheckUpdate, palUpdate, palUpdateJob, palSavePanelCfg, palTestWebhook
 } from '$lib/server/palworld.js';
 import { forestStatus, forestStart, forestStop, forestRestart, forestSaveConfig } from '$lib/server/forest.js';
+import {
+	minecraftStatus,
+	minecraftStart,
+	minecraftStop,
+	minecraftRestart,
+	minecraftSaveConfig,
+	minecraftSendCommand,
+	minecraftAllowlistAdd,
+	minecraftAllowlistRemove
+} from '$lib/server/minecraft.js';
 
 const fail = (e, status = 400) => json({ ok: false, error: e?.message || String(e) }, { status });
 
@@ -31,6 +41,8 @@ export async function GET({ params, url }) {
 				return json(await liveStatus());
 			case 'forest':
 				return json(await forestStatus());
+			case 'minecraft':
+				return json(await minecraftStatus());
 			case 'palworld':
 				return json(await palStatus());
 			case 'palworld/settings':
@@ -136,6 +148,20 @@ export async function POST({ params, request }) {
 				return json(await forestRestart());
 			case 'forest/config':
 				return json(forestSaveConfig(body.values || {}));
+			case 'minecraft/start':
+				return json(await minecraftStart());
+			case 'minecraft/stop':
+				return json(await minecraftStop());
+			case 'minecraft/restart':
+				return json(await minecraftRestart());
+			case 'minecraft/config':
+				return json(minecraftSaveConfig(body.values || {}));
+			case 'minecraft/command':
+				return json(minecraftSendCommand(body.command));
+			case 'minecraft/allowlist/add':
+				return json(await minecraftAllowlistAdd(body.name));
+			case 'minecraft/allowlist/remove':
+				return json(await minecraftAllowlistRemove(body.name));
 			case 'start':
 				startServer(body.mode, body.map).catch(() => {});
 				return json({ ok: true });

@@ -10,6 +10,7 @@
 	import Update from '$lib/components/Update.svelte';
 	import Forest from '$lib/components/Forest.svelte';
 	import Palworld from '$lib/components/Palworld.svelte';
+	import Minecraft from '$lib/components/Minecraft.svelte';
 	import Icon from '$lib/components/Icon.svelte';
 	import { t, i18n, setLang } from '$lib/i18n.svelte.js';
 
@@ -25,9 +26,10 @@
 	// Andra spel än CS2 – egen grupp i menyn
 	let otherTabs = $derived([
 		{ id: 'forest', label: 'The Forest', icon: 'tree' },
-		{ id: 'palworld', label: 'Palworld', icon: 'paw' }
+		{ id: 'palworld', label: 'Palworld', icon: 'paw' },
+		{ id: 'minecraft', label: 'Minecraft', icon: 'cube' }
 	]);
-	const TAB_IDS = ['overview', 'console', 'players', 'leaderboard', 'plugins', 'settings', 'update', 'forest', 'palworld'];
+	const TAB_IDS = ['overview', 'console', 'players', 'leaderboard', 'plugins', 'settings', 'update', 'forest', 'palworld', 'minecraft'];
 
 	let tab = $state('overview');
 	let st = $state(null);
@@ -242,6 +244,8 @@
 				<Forest {ctx} />
 			{:else if tab === 'palworld'}
 				<Palworld {ctx} />
+			{:else if tab === 'minecraft'}
+				<Minecraft {ctx} />
 			{/if}
 		</div>
 	</main>
