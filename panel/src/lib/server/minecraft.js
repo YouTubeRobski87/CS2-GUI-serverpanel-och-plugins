@@ -260,3 +260,286 @@ export async function minecraftAllowlistRemove(name) {
 	log('ok', L(`${name} togs bort från vitlistan`, `${name} was removed from the allow list`));
 	return { ok: true };
 }
+
+// ------------------------------------------------------------------ logg
+// run-server.ps1 skickar serverns utskrift till server-output.log (läggs på, en rad per händelse).
+function logFile() {
+	return path.join(minecraftPaths().root, 'server-output.log');
+}
+
+export function minecraftLog(offset) {
+	const file = logFile();
+	if (!fs.existsSync(file)) return { ok: true, lines: [], offset: 0, reset: true, missing: true };
+	const st = fs.statSync(file);
+	const valid = Number.isFinite(offset) && offset >= 0 && offset <= st.size;
+	const start = valid ? offset : Math.max(0, st.size - 64 * 1024);
+	const len = Math.min(st.size - start, 256 * 1024);
+	let text = '';
+	if (len > 0) {
+		const fd = fs.openSync(file, 'r');
+		const buf = Buffer.alloc(len);
+		fs.readSync(fd, buf, 0, len, start);
+		fs.closeSync(fd);
+		text = buf.toString('utf8');
+	}
+	if (!valid && start > 0) text = text.slice(text.indexOf('\n') + 1);
+	return { ok: true, reset: !valid, offset: start + len, lines: text.split(/\r?\n/).filter((l) => l.trim()).slice(-2000) };
+}
+
+// Läser slutet av loggen (räcker gott för en körning) utan att ladda hela filen.
+function tailText(bytes = 2 * 1024 * 1024) {
+	const file = logFile();
+	if (!fs.existsSync(file)) return '';
+	const st = fs.statSync(file);
+	const start = Math.max(0, st.size - bytes);
+	const fd = fs.openSync(file, 'r');
+	const buf = Buffer.alloc(st.size - start);
+	fs.readSync(fd, buf, 0, buf.length, start);
+	fs.closeSync(fd);
+	return buf.toString('utf8');
+}
+
+// ------------------------------------------------------------------ spelare och behörigheter
+function readPermissions() {
+	try {
+		const list = JSON.parse(fs.readFileSync(path.join(minecraftPaths().root, 'permissions.json'), 'utf8').replace(/^\uFEFF/, ''));
+		return Array.isArray(list) ? list : [];
+	} catch {
+		return [];
+	}
+}
+
+function writePermissions(list) {
+	const file = path.join(minecraftPaths().root, 'permissions.json');
+	if (fs.existsSync(file)) fs.copyFileSync(file, `${file}.bak`);
+	fs.writeFileSync(file, JSON.stringify(list, null, 3), 'utf8');
+}
+
+// Spelare som är inne just nu, räknat från senaste serverstarten i loggen.
+// Kända spelare (alla som någon gång anslutit enligt loggen) behövs för att kunna sätta behörighet.
+function parsePlayers() {
+	const text = tailText();
+	const lastStart = Math.max(text.lastIndexOf('Starting Server'), 0);
+	const online = new Map();
+	const known = new Map();
+	const re = /Player (connected|disconnected|Spawned): ([^,]+?),? xuid: (\d+)/g;
+	let m;
+	while ((m = re.exec(text))) {
+		const [, kind, name, xuid] = m;
+		known.set(xuid, name.trim());
+		if (m.index < lastStart) continue;
+		if (kind === 'disconnected') online.delete(xuid);
+		else online.set(xuid, name.trim());
+	}
+	return { online, known };
+}
+
+export async function minecraftPlayers() {
+	const { online: seen, known } = parsePlayers();
+	// När servern är avstängd är ingen inne, oavsett vad den senaste loggen säger.
+	const online = isWin && !(await processInfo()) ? new Map() : seen;
+	const perms = new Map(readPermissions().map((p) => [String(p.xuid), p.permission]));
+	const def = readProperties().values['default-player-permission-level'] || 'member';
+	const row = (xuid, name) => ({ name, xuid, online: online.has(xuid), permission: perms.get(xuid) || def, custom: perms.has(xuid) });
+	const players = [...known.entries()].map(([xuid, name]) => row(xuid, name));
+	players.sort((a, b) => Number(b.online) - Number(a.online) || a.name.localeCompare(b.name));
+	return { ok: true, defaultPermission: def, players };
+}
+
+export async function minecraftSetPermission(xuid, permission) {
+	const x = String(xuid ?? '').trim();
+	if (!/^\d{5,20}$/.test(x)) throw new Error(L('Ogiltigt xuid', 'Invalid xuid'));
+	if (!['visitor', 'member', 'operator'].includes(permission)) throw new Error(L('Ogiltig behörighet', 'Invalid permission'));
+	const list = readPermissions().filter((p) => String(p.xuid) !== x);
+	list.push({ permission, xuid: x });
+	writePermissions(list);
+	if (await processInfo()) {
+		try {
+			minecraftSendCommand('permission reload');
+		} catch {
+			/* gäller vid nästa start */
+		}
+	}
+	const name = parsePlayers().known.get(x) || x;
+	log('ok', L(`${name} är nu ${permission}`, `${name} is now ${permission}`));
+	return { ok: true };
+}
+
+// Flera kommandon i rad (snabbknappar, startpaket). Begränsat antal per anrop.
+export function minecraftSendCommands(list) {
+	if (!Array.isArray(list) || !list.length) throw new Error(L('Inga kommandon', 'No commands'));
+	if (list.length > 60) throw new Error(L('För många kommandon på en gång', 'Too many commands at once'));
+	for (const c of list) minecraftSendCommand(c);
+	return { ok: true, count: list.length };
+}
+
+// ------------------------------------------------------------------ världar
+function dirSize(dir) {
+	let total = 0;
+	try {
+		for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+			const p = path.join(dir, e.name);
+			if (e.isDirectory()) total += dirSize(p);
+			else {
+				try {
+					total += fs.statSync(p).size;
+				} catch {
+					/* */
+				}
+			}
+		}
+	} catch {
+		/* */
+	}
+	return total;
+}
+
+function cleanWorldName(name) {
+	const n = String(name ?? '').trim();
+	if (!n || n.length > 60 || /[\\/:*?"<>|]/.test(n) || n.startsWith('.')) {
+		throw new Error(L('Ogiltigt världsnamn (högst 60 tecken, inga \\ / : * ? " < > |)', 'Invalid world name (max 60 characters, no \\ / : * ? " < > |)'));
+	}
+	return n;
+}
+
+export function minecraftWorlds() {
+	const P = minecraftPaths();
+	const active = readProperties().values['level-name'] || '';
+	let worlds = [];
+	try {
+		worlds = fs
+			.readdirSync(P.worlds, { withFileTypes: true })
+			.filter((e) => e.isDirectory())
+			.map((e) => {
+				const dir = path.join(P.worlds, e.name);
+				let changed = null;
+				try {
+					changed = fs.statSync(path.join(dir, 'level.dat')).mtime.toISOString();
+				} catch {
+					/* */
+				}
+				let label = e.name;
+				try {
+					label = fs.readFileSync(path.join(dir, 'levelname.txt'), 'utf8').replace(/^\uFEFF/, '').trim() || e.name;
+				} catch {
+					/* */
+				}
+				return { name: e.name, label, active: e.name === active, bytes: dirSize(dir), changed };
+			});
+	} catch {
+		/* */
+	}
+	worlds.sort((a, b) => Number(b.active) - Number(a.active) || a.name.localeCompare(b.name));
+	return { ok: true, active, seed: readProperties().values['level-seed'] || '', worlds };
+}
+
+function setProps(pairs) {
+	const { lines } = readProperties();
+	const next = [...lines];
+	for (const [key, val] of Object.entries(pairs)) {
+		const i = next.findIndex((l) => l.startsWith(`${key}=`));
+		if (i >= 0) next[i] = `${key}=${val}`;
+		else next.push(`${key}=${val}`);
+	}
+	writeProperties(next);
+}
+
+// Byter till en befintlig värld, eller skapar en ny (create) med valfritt seed. Startar om servern om den kör.
+export async function minecraftSwitchWorld({ name, create = false, seed = '' }) {
+	const n = cleanWorldName(name);
+	const P = minecraftPaths();
+	const exists = fs.existsSync(path.join(P.worlds, n));
+	if (create && exists) throw new Error(L('Det finns redan en värld med det namnet', 'A world with that name already exists'));
+	if (!create && !exists) throw new Error(L('Hittar inte världen', 'World not found'));
+	const s = String(seed ?? '').trim();
+	if (create && s && !/^-?\d{1,20}$/.test(s)) throw new Error(L('Seed ska vara ett heltal', 'Seed must be a whole number'));
+	const wasRunning = !!(await processInfo());
+	if (wasRunning) await minecraftStop();
+	setProps(create ? { 'level-name': n, 'level-seed': s } : { 'level-name': n });
+	log('config', create ? L(`Ny Minecraft-värld: ${n}`, `New Minecraft world: ${n}`) : L(`Bytte Minecraft-värld till ${n}`, `Switched Minecraft world to ${n}`));
+	if (wasRunning) {
+		await new Promise((r) => setTimeout(r, 2000));
+		await minecraftStart();
+	}
+	return { ok: true, restarted: wasRunning };
+}
+
+// ------------------------------------------------------------------ backuper
+// backup-world.ps1 i serverns mapp tar backup utan att stänga servern och sparar zip-filer i backupmappen.
+function backupDir() {
+	const s = getSettings().minecraftBackupDir;
+	if (s) return s;
+	try {
+		const script = fs.readFileSync(path.join(minecraftPaths().root, 'backup-world.ps1'), 'utf8');
+		const m = script.match(/\$dest\s*=\s*'([^']+)'/);
+		if (m) return m[1];
+	} catch {
+		/* */
+	}
+	return 'D:\\MinecraftBackups';
+}
+
+const ZIP_RE = /^(.*) (\d{4}-\d{2}-\d{2}_\d{4})\.zip$/;
+
+export function minecraftBackups() {
+	const dir = backupDir();
+	let backups = [];
+	try {
+		backups = fs
+			.readdirSync(dir, { withFileTypes: true })
+			.filter((e) => e.isFile() && e.name.toLowerCase().endsWith('.zip'))
+			.map((e) => {
+				const st = fs.statSync(path.join(dir, e.name));
+				const m = e.name.match(ZIP_RE);
+				return { name: e.name, world: m ? m[1] : e.name.replace(/\.zip$/i, ''), bytes: st.size, created: st.mtime.toISOString() };
+			})
+			.sort((a, b) => b.created.localeCompare(a.created));
+	} catch {
+		/* */
+	}
+	const scriptOk = fs.existsSync(path.join(minecraftPaths().root, 'backup-world.ps1'));
+	return { ok: true, dir, scriptOk, backups };
+}
+
+function psLong(args, timeout = 180000) {
+	return new Promise((resolve, reject) => {
+		execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', ...args], { windowsHide: true, timeout }, (err, stdout, stderr) =>
+			err ? reject(new Error((stderr || err.message).toString().trim().slice(0, 300))) : resolve(stdout)
+		);
+	});
+}
+
+export async function minecraftBackupNow() {
+	const script = path.join(minecraftPaths().root, 'backup-world.ps1');
+	if (!fs.existsSync(script)) throw new Error(L('backup-world.ps1 saknas i serverns mapp', 'backup-world.ps1 is missing in the server folder'));
+	await psLong(['-File', script]);
+	log('ok', L('Minecraft-backup klar', 'Minecraft backup done'));
+	return { ok: true };
+}
+
+// Återställer en backup: den nuvarande världsmappen döps om (tas aldrig bort), zip-filen packas upp
+// i dess ställe och servern startas om om den körde.
+export async function minecraftRestore(name) {
+	const dir = backupDir();
+	const file = String(name ?? '');
+	if (!file || file.includes('/') || file.includes('\\') || !file.toLowerCase().endsWith('.zip')) throw new Error(L('Ogiltig backup', 'Invalid backup'));
+	const zip = path.join(dir, file);
+	if (!fs.existsSync(zip)) throw new Error(L('Hittar inte backupen', 'Backup not found'));
+	const m = file.match(ZIP_RE);
+	const world = cleanWorldName(m ? m[1] : file.replace(/\.zip$/i, ''));
+	const P = minecraftPaths();
+	const target = path.join(P.worlds, world);
+	const wasRunning = !!(await processInfo());
+	if (wasRunning) await minecraftStop();
+	const stampStr = new Date().toISOString().replace(/[-:]/g, '').replace('T', '-').slice(0, 13);
+	if (fs.existsSync(target)) fs.renameSync(target, `${target}.fore-aterstallning-${stampStr}`);
+	const q = (s) => `'${s.replace(/'/g, "''")}'`;
+	await psLong(['-Command', `Expand-Archive -LiteralPath ${q(zip)} -DestinationPath ${q(target)} -Force`]);
+	setProps({ 'level-name': world });
+	log('ok', L(`Återställde ${world} från ${file}`, `Restored ${world} from ${file}`));
+	if (wasRunning) {
+		await new Promise((r) => setTimeout(r, 2000));
+		await minecraftStart();
+	}
+	return { ok: true, world, restarted: wasRunning };
+}

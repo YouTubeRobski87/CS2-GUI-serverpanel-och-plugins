@@ -27,8 +27,18 @@ import {
 	minecraftSaveConfig,
 	minecraftSendCommand,
 	minecraftAllowlistAdd,
-	minecraftAllowlistRemove
+	minecraftAllowlistRemove,
+	minecraftLog,
+	minecraftPlayers,
+	minecraftSetPermission,
+	minecraftSendCommands,
+	minecraftWorlds,
+	minecraftSwitchWorld,
+	minecraftBackups,
+	minecraftBackupNow,
+	minecraftRestore
 } from '$lib/server/minecraft.js';
+import fs from 'node:fs';
 
 const fail = (e, status = 400) => json({ ok: false, error: e?.message || String(e) }, { status });
 
@@ -36,13 +46,21 @@ export async function GET({ params, url }) {
 	try {
 		switch (params.path) {
 			case 'state':
-				return json({ ok: true, ...getState(), bridge: bridgeAlive(), version: installedVersion(), lang: getSettings().lang, setup: setupCheck() });
+				return json({ ok: true, ...getState(), bridge: bridgeAlive(), version: installedVersion(), lang: getSettings().lang, setup: setupCheck(), cs2Installed: fs.existsSync(paths().exe) });
 			case 'live':
 				return json(await liveStatus());
 			case 'forest':
 				return json(await forestStatus());
 			case 'minecraft':
 				return json(await minecraftStatus());
+			case 'minecraft/log':
+				return json(minecraftLog(Number(url.searchParams.get('offset') ?? -1)));
+			case 'minecraft/players':
+				return json(await minecraftPlayers());
+			case 'minecraft/worlds':
+				return json(minecraftWorlds());
+			case 'minecraft/backups':
+				return json(minecraftBackups());
 			case 'palworld':
 				return json(await palStatus());
 			case 'palworld/settings':
@@ -162,6 +180,16 @@ export async function POST({ params, request }) {
 				return json(await minecraftAllowlistAdd(body.name));
 			case 'minecraft/allowlist/remove':
 				return json(await minecraftAllowlistRemove(body.name));
+			case 'minecraft/commands':
+				return json(minecraftSendCommands(body.commands));
+			case 'minecraft/permission':
+				return json(await minecraftSetPermission(body.xuid, body.permission));
+			case 'minecraft/world':
+				return json(await minecraftSwitchWorld(body));
+			case 'minecraft/backup':
+				return json(await minecraftBackupNow());
+			case 'minecraft/backup/restore':
+				return json(await minecraftRestore(body.name));
 			case 'start':
 				startServer(body.mode, body.map).catch(() => {});
 				return json({ ok: true });

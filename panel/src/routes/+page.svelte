@@ -14,7 +14,9 @@
 	import Icon from '$lib/components/Icon.svelte';
 	import { t, i18n, setLang } from '$lib/i18n.svelte.js';
 
-	let tabs = $derived([
+	// CS2-flikarna visas bara när en CS2-server är installerad (cs2.exe finns i serverRoot).
+	let cs2 = $derived(st ? st.cs2Installed !== false : true);
+	let csTabs = $derived([
 		{ id: 'overview', label: t('Översikt', 'Overview'), icon: 'grid' },
 		{ id: 'console', label: t('Konsol', 'Console'), icon: 'terminal' },
 		{ id: 'players', label: t('Spelare', 'Players'), icon: 'users' },
@@ -23,11 +25,21 @@
 		{ id: 'settings', label: t('Inställningar', 'Settings'), icon: 'sliders' },
 		{ id: 'update', label: t('Uppdatering', 'Update'), icon: 'download' }
 	]);
+	let tabs = $derived(cs2 ? csTabs : []);
+	const CS_TAB_IDS = ['overview', 'console', 'players', 'leaderboard', 'plugins', 'settings', 'update'];
+	// Utan CS2 öppnas Minecraft direkt i stället för en tom CS2-översikt.
+	$effect(() => {
+		if (st && !cs2 && CS_TAB_IDS.includes(tab)) tab = 'minecraft';
+	});
 	// Andra spel än CS2 – egen grupp i menyn
-	let otherTabs = $derived([
+	let otherTabs = $derived(cs2 ? [
 		{ id: 'forest', label: 'The Forest', icon: 'tree' },
 		{ id: 'palworld', label: 'Palworld', icon: 'paw' },
 		{ id: 'minecraft', label: 'Minecraft', icon: 'cube' }
+	] : [
+		{ id: 'minecraft', label: 'Minecraft', icon: 'cube' },
+		{ id: 'palworld', label: 'Palworld', icon: 'paw' },
+		{ id: 'forest', label: 'The Forest', icon: 'tree' }
 	]);
 	const TAB_IDS = ['overview', 'console', 'players', 'leaderboard', 'plugins', 'settings', 'update', 'forest', 'palworld', 'minecraft'];
 
@@ -135,7 +147,7 @@
 				</div>
 				<div>
 					<div class="font-display font-extrabold tracking-wide text-[15px] leading-tight">GAMLA SKOLAN</div>
-					<div class="label !text-[10px] !tracking-[0.2em]">{t('CS2 Serverpanel', 'CS2 Server Panel')}</div>
+					<div class="label !text-[10px] !tracking-[0.2em]">{cs2 ? t('CS2 Serverpanel', 'CS2 Server Panel') : t('Serverpanel', 'Server Panel')}</div>
 				</div>
 			</div>
 		</div>
@@ -157,7 +169,7 @@
 					{/if}
 				</button>
 			{/each}
-			<div class="label !text-[10px] !tracking-[0.2em] px-3 pt-5 pb-1">{t('Andra spel', 'Other games')}</div>
+			<div class="label !text-[10px] !tracking-[0.2em] px-3 {cs2 ? 'pt-5' : 'pt-1'} pb-1">{cs2 ? t('Andra spel', 'Other games') : t('Spel', 'Games')}</div>
 			{#each otherTabs as t}
 				<button
 					onclick={() => go(t.id)}
@@ -171,10 +183,12 @@
 			{/each}
 		</nav>
 		<div class="p-4 border-t border-line text-xs text-dim space-y-1">
-			<div>Patch <span class="num text-muted">{st?.version?.patch ?? '–'}</span></div>
-			<div class="flex items-center gap-2">
-				<span class="size-1.5 rounded-full {st?.mariadb ? 'bg-ok' : 'bg-dim'}"></span> MariaDB {st?.mariadb ? t('igång', 'running') : t('av', 'off')}
-			</div>
+			{#if cs2}
+				<div>Patch <span class="num text-muted">{st?.version?.patch ?? '–'}</span></div>
+				<div class="flex items-center gap-2">
+					<span class="size-1.5 rounded-full {st?.mariadb ? 'bg-ok' : 'bg-dim'}"></span> MariaDB {st?.mariadb ? t('igång', 'running') : t('av', 'off')}
+				</div>
+			{/if}
 			<div class="flex items-center gap-1 pt-2" role="group" aria-label="Language">
 				{#each [['en', 'English'], ['sv', 'Svenska']] as [code, name]}
 					<button class="px-2 py-1 rounded-md border text-[11px] {i18n.lang === code ? 'border-amber/50 text-amber-2 bg-amber/10' : 'border-line text-muted hover:text-text'}" onclick={() => switchLang(code)}>{name}</button>
@@ -186,6 +200,7 @@
 	<main class="flex-1 min-w-0">
 		<!-- toppfält -->
 		<header class="sticky top-0 z-20 border-b border-line bg-ink/85 backdrop-blur px-4 md:px-8 py-3.5 flex items-center gap-4 flex-wrap">
+			{#if cs2}
 			<div class="flex items-center gap-3">
 				<span
 					class="size-2.5 rounded-full {status === 'online' ? 'bg-ok dot-live' : status === 'offline' ? 'bg-bad' : 'bg-warn animate-pulse'}"
@@ -195,14 +210,17 @@
 					<span class="text-muted text-sm">· {modeName} · <span class="mono">{live?.map ?? '…'}</span> · {humans} {t('spelare', 'players')} · {t('upp', 'up')} {fmtDuration(Date.now() - new Date(st.startedAt).getTime())}</span>
 				{/if}
 			</div>
+			{:else}
+				<div class="font-display font-bold tracking-wide">GAMLA SKOLAN <span class="text-muted font-normal text-sm">· {t('Serverpanel', 'Server panel')}</span></div>
+			{/if}
 			<!-- mobilmeny -->
 			<select class="input md:hidden !w-auto ml-auto" value={tab} onchange={(e) => go(e.currentTarget.value)}>
 				{#each tabs as t}<option value={t.id}>{t.label}</option>{/each}
-				<optgroup label={t('Andra spel', 'Other games')}>
+				<optgroup label={cs2 ? t('Andra spel', 'Other games') : t('Spel', 'Games')}>
 					{#each otherTabs as t}<option value={t.id}>{t.label}</option>{/each}
 				</optgroup>
 			</select>
-			{#if update?.upToDate === false}
+			{#if cs2 && update?.upToDate === false}
 				<button class="ml-auto hidden md:inline-flex btn btn-sm !border-warn/60 !text-warn" onclick={() => go('update')}>
 					<Icon name="download" class="size-4" /> {t('Ny CS2-patch finns', 'New CS2 patch available')}
 				</button>
@@ -212,7 +230,7 @@
 		{#if offline}
 			<div class="mx-4 md:mx-8 mt-4 card !border-bad/50 p-4 text-sm text-bad">{t('Tappade kontakten med panelen. Körs den fortfarande (ikonen vid klockan)?', 'Lost contact with the panel. Is it still running (the icon by the clock)?')}</div>
 		{/if}
-		{#if st?.setup && !st.setup.ok && tab !== 'settings'}
+		{#if cs2 && st?.setup && !st.setup.ok && tab !== 'settings'}
 			<button class="mx-4 md:mx-8 mt-4 card !border-warn/50 p-4 text-sm text-left flex items-start gap-3 w-[calc(100%-2rem)] md:w-[calc(100%-4rem)] max-w-[1400px] hover:!border-warn" onclick={() => go('settings')}>
 				<Icon name="alert" class="size-5 text-warn shrink-0 mt-0.5" />
 				<span>
