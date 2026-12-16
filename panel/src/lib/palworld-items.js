@@ -1,0 +1,103 @@
+// Vanliga Palworld-föremål (interna ID:n som PalDefender vill ha) och färdiga paket för "Ge föremål".
+// Saknas något går det att skriva in vilket föremåls-ID som helst för hand.
+
+export const PAL_ITEMS = [
+	// mat
+	['Pan', 'Bröd', 'Bread', 'food'],
+	['Pancake', 'Pannkaka', 'Pancake', 'food'],
+	['Hamburger', 'Hamburgare', 'Hamburger', 'food'],
+	['CheeseBurger', 'Cheeseburgare', 'Cheeseburger', 'food'],
+	['Curry', 'Mammorest-curry', 'Mammorest Curry', 'food'],
+	['Pizza', 'Pizza', 'Pizza', 'food'],
+	['BaconEggs', 'Bacon och ägg', "Rushoar Bacon 'n' Eggs", 'food'],
+	['GrilledMeat', 'Grillat kött', 'Grilled Meat', 'food'],
+	['Baked_Berries', 'Bakade bär', 'Baked Berries', 'food'],
+	['Cake', 'Tårta', 'Cake', 'food'],
+	['Salad', 'Sallad', 'Salad', 'food'],
+	['MushroomSoup', 'Svampsoppa', 'Mushroom Soup', 'food'],
+	['Berries', 'Röda bär', 'Red Berries', 'food'],
+	['Wheat', 'Vete', 'Wheat', 'food'],
+	['Flour', 'Mjöl', 'Flour', 'food'],
+	['Milk', 'Mjölk', 'Milk', 'food'],
+	['Egg', 'Ägg', 'Egg', 'food'],
+	['Honey', 'Honung', 'Honey', 'food'],
+	['Tomato', 'Tomat', 'Tomato', 'food'],
+	['Lettuce', 'Sallad (råvara)', 'Lettuce', 'food'],
+	['Potato', 'Potatis', 'Potato', 'food'],
+	['Mushroom', 'Svamp', 'Mushroom', 'food'],
+	// läkning
+	['Herbs', 'Enkla läkemedel', 'Low Grade Medical Supplies', 'heal'],
+	['Medicines', 'Läkemedel', 'Medical Supplies', 'heal'],
+	['LuxuryMedicines', 'Bästa läkemedlen', 'High Grade Medical Supplies', 'heal'],
+	// armor
+	['ClothArmor', 'Tygkläder', 'Cloth Outfit', 'armor'],
+	['ClothArmorHeat', 'Tropikkläder', 'Tropical Outfit', 'armor'],
+	['ClothArmorCold', 'Tundrakläder', 'Tundra Outfit', 'armor'],
+	['FurArmor', 'Pälsrustning', 'Pelt Armor', 'armor'],
+	['CopperHelmet', 'Metallhjälm', 'Metal Helm', 'armor'],
+	['CopperArmor', 'Metallrustning', 'Metal Armor', 'armor'],
+	['IronHelmet', 'Raffinerad metallhjälm', 'Refined Metal Helm', 'armor'],
+	['IronArmor', 'Raffinerad metallrustning', 'Refined Metal Armor', 'armor'],
+	['StealHelmet', 'Pal-metallhjälm', 'Pal Metal Helm', 'armor'],
+	['StealArmor', 'Pal-metallrustning', 'Pal Metal Armor', 'armor'],
+	['StealArmorCold', 'Pal-metallrustning (köld)', 'Cold Resistant Pal Metal Armor', 'armor'],
+	['StealArmorHeat', 'Pal-metallrustning (värme)', 'Heat Resistant Pal Metal Armor', 'armor'],
+	['PlasticHelmet', 'Plasteel-hjälm', 'Plasteel Helmet', 'armor'],
+	['PlasticArmor', 'Plasteel-rustning', 'Plasteel Armor', 'armor'],
+	['SFHelmet', 'Hexolite-hjälm', 'Hexolite Helmet', 'armor'],
+	['SFArmor', 'Hexolite-rustning', 'Hexolite Armor', 'armor'],
+	['Shield_01', 'Sköld', 'Common Shield', 'armor'],
+	['Shield_02', 'Mega-sköld', 'Mega Shield', 'armor'],
+	['Shield_03', 'Giga-sköld', 'Giga Shield', 'armor'],
+	['Shield_04', 'Hyper-sköld', 'Hyper Shield', 'armor'],
+	['Shield_SF', 'Avancerad sköld', 'Advanced Shield', 'armor'],
+	// material
+	['Wood', 'Trä', 'Wood', 'mat'],
+	['Stone', 'Sten', 'Stone', 'mat'],
+	['Fiber', 'Fiber', 'Fiber', 'mat'],
+	['Pal_crystal_S', 'Paldium-fragment', 'Paldium Fragment', 'mat'],
+	['CopperOre', 'Malm', 'Ore', 'mat'],
+	['CopperIngot', 'Tacka', 'Ingot', 'mat'],
+	['IronIngot', 'Raffinerad tacka', 'Refined Ingot', 'mat'],
+	['StealIngot', 'Pal-metalltacka', 'Pal Metal Ingot', 'mat'],
+	['Coal', 'Kol', 'Coal', 'mat'],
+	['Sulfur', 'Svavel', 'Sulfur', 'mat'],
+	['Cement', 'Cement', 'Cement', 'mat'],
+	['MachineParts', 'Spik', 'Nail', 'mat'],
+	['Cloth', 'Tyg', 'Cloth', 'mat'],
+	['Leather', 'Läder', 'Leather', 'mat'],
+	['Wool', 'Ull', 'Wool', 'mat'],
+	['Bone', 'Ben', 'Bone', 'mat'],
+	['PalOil', 'Pal-olja', 'High Quality Pal Oil', 'mat'],
+	['Polymer', 'Polymer', 'Polymer', 'mat'],
+	['CarbonFiber', 'Kolfiber', 'Carbon Fiber', 'mat'],
+	['Quartz', 'Ren kvarts', 'Pure Quartz', 'mat'],
+	['Money', 'Guldmynt', 'Gold Coin', 'mat'],
+	// spheres och ammo
+	['PalSphere', 'Pal Sphere', 'Pal Sphere', 'sphere'],
+	['PalSphere_Mega', 'Mega Sphere', 'Mega Sphere', 'sphere'],
+	['PalSphere_Giga', 'Giga Sphere', 'Giga Sphere', 'sphere'],
+	['PalSphere_Tera', 'Hyper Sphere', 'Hyper Sphere', 'sphere'],
+	['PalSphere_Master', 'Ultra Sphere', 'Ultra Sphere', 'sphere'],
+	['PalSphere_Legend', 'Legendary Sphere', 'Legendary Sphere', 'sphere'],
+	['Arrow', 'Pilar', 'Arrow', 'sphere']
+].map(([id, sv, en, cat]) => ({ id, sv, en, cat }));
+
+export const PAL_KITS = [
+	{ id: 'food', sv: 'Matpaket', en: 'Food pack', icon: 'cube', items: [['Pan', 30], ['Hamburger', 15], ['Curry', 10], ['Baked_Berries', 50]] },
+	{ id: 'heal', sv: 'Läkning', en: 'Healing', icon: 'plus', items: [['Medicines', 20], ['LuxuryMedicines', 10]] },
+	{ id: 'armor1', sv: 'Armor – metall', en: 'Armor – metal', icon: 'crosshair', items: [['CopperHelmet', 1], ['CopperArmor', 1], ['Shield_02', 1]] },
+	{ id: 'armor2', sv: 'Armor – raffinerad', en: 'Armor – refined', icon: 'crosshair', items: [['IronHelmet', 1], ['IronArmor', 1], ['Shield_03', 1]] },
+	{ id: 'armor3', sv: 'Armor – Pal-metall', en: 'Armor – Pal metal', icon: 'crosshair', items: [['StealHelmet', 1], ['StealArmor', 1], ['Shield_04', 1]] },
+	{ id: 'armor4', sv: 'Armor – Hexolite', en: 'Armor – Hexolite', icon: 'crosshair', items: [['SFHelmet', 1], ['SFArmor', 1], ['Shield_SF', 1]] },
+	{ id: 'build', sv: 'Byggmaterial', en: 'Building materials', icon: 'grid', items: [['Wood', 500], ['Stone', 500], ['Fiber', 200], ['Pal_crystal_S', 100], ['CopperIngot', 100], ['MachineParts', 50]] },
+	{ id: 'spheres', sv: 'Spheres', en: 'Spheres', icon: 'database', items: [['PalSphere_Mega', 30], ['PalSphere_Giga', 20], ['PalSphere_Tera', 10]] }
+];
+
+export const PAL_CATS = [
+	['food', 'Mat', 'Food'],
+	['heal', 'Läkning', 'Healing'],
+	['armor', 'Armor', 'Armor'],
+	['mat', 'Material', 'Materials'],
+	['sphere', 'Spheres', 'Spheres']
+];

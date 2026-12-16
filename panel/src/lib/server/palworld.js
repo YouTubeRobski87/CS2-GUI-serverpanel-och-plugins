@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import http from 'node:http';
+import net from 'node:net';
 import crypto from 'node:crypto';
 import { spawn, execFile } from 'node:child_process';
 import { getSettings, saveSettings, L } from './settings.js';
@@ -604,6 +605,146 @@ export async function palPlayer(body = {}) {
 	} else throw new Error(L('Okänd åtgärd', 'Unknown action'));
 	setTimeout(refreshGame, 1000);
 	return { ok: true };
+}
+
+// ------------------------------------------------------------------ ge föremål (PalDefender via RCON)
+// Palworlds eget REST API kan inte ge föremål. Det kan modden PalDefender, vars adminkommandon
+// tas emot över serverns RCON (RCONEnabled=True, samma AdminPassword som REST API:t).
+function rcon(command, timeout = 8000) {
+	const p = readIni();
+	const port = Number(getVal(p, 'RCONPort')) || 25575;
+	const pass = getVal(p, 'AdminPassword') || '';
+	const packet = (id, type, body) => {
+		const b = Buffer.from(body, 'utf8');
+		const buf = Buffer.alloc(14 + b.length);
+		buf.writeInt32LE(10 + b.length, 0);
+		buf.writeInt32LE(id, 4);
+		buf.writeInt32LE(type, 8);
+		b.copy(buf, 12);
+		return buf;
+	};
+	return new Promise((resolve, reject) => {
+		const sock = net.createConnection({ host: '127.0.0.1', port });
+		let buf = Buffer.alloc(0);
+		let authed = false;
+		let done = false;
+		const finish = (err, val) => {
+			if (done) return;
+			done = true;
+			clearTimeout(timer);
+			sock.destroy();
+			err ? reject(err) : resolve(val);
+		};
+		const timer = setTimeout(() => (authed ? finish(null, '') : finish(new Error(L('RCON svarar inte', 'RCON is not responding')))), timeout);
+		sock.on('connect', () => sock.write(packet(1, 3, pass)));
+		sock.on('error', () => finish(new Error(L(`Ingen kontakt med serverns RCON (port ${port}) – är RCON på och servern omstartad?`, `No contact with the server RCON (port ${port}) – is RCON on and the server restarted?`))));
+		sock.on('data', (chunk) => {
+			buf = Buffer.concat([buf, chunk]);
+			while (buf.length >= 4) {
+				const size = buf.readInt32LE(0);
+				if (buf.length < size + 4) break;
+				const id = buf.readInt32LE(4);
+				const type = buf.readInt32LE(8);
+				const body = buf.toString('utf8', 12, size + 2).replace(/\0+$/, '');
+				buf = buf.subarray(size + 4);
+				if (!authed) {
+					if (type !== 2) continue; // en del servrar skickar ett tomt svar före inloggningssvaret
+					if (id === -1) return finish(new Error(L('RCON nekade adminlösenordet – starta om servern så läses det in', 'RCON rejected the admin password – restart the server to load it')));
+					authed = true;
+					sock.write(packet(2, 2, command));
+				} else if (id === 2) return finish(null, body.trim());
+			}
+		});
+	});
+}
+
+function palDefenderInstalled() {
+	const w = palPaths().win64;
+	return ['PalDefender', 'PalDefender.dll'].some((f) => fs.existsSync(path.join(w, f)));
+}
+
+export function palGiveInfo() {
+	let on = false;
+	let port = '25575';
+	try {
+		const p = readIni();
+		on = getVal(p, 'RCONEnabled') === 'True';
+		port = getVal(p, 'RCONPort') || port;
+	} catch {
+		/* */
+	}
+	return { ok: true, palDefender: palDefenderInstalled(), rcon: on, rconPort: port, running: state.running };
+}
+
+export function palEnableRcon() {
+	const p = readIni();
+	setRaw(p, 'RCONEnabled', 'True');
+	if (!getVal(p, 'RCONPort')) setRaw(p, 'RCONPort', '25575');
+	writeIni(p);
+	log('config', L('Palworld: slog på RCON (behövs för att ge föremål) – gäller efter omstart', 'Palworld: enabled RCON (needed to give items) – applies after restart'));
+	return { ok: true, restartNeeded: state.running };
+}
+
+// Hämtar senaste PalDefender_Windows.zip från GitHub och packar upp den i Pal/Binaries/Win64.
+// Servern måste vara avstängd – annars är DLL-filerna låsta.
+export async function palInstallPalDefender() {
+	if (!isWin) throw new Error(L('Fungerar bara på Windows', 'Windows only'));
+	await probe(true);
+	if (state.running || state.busy) throw new Error(L('Stoppa servern först – filerna går inte att byta medan den kör', 'Stop the server first – the files cannot be replaced while it runs'));
+	const P = palPaths();
+	if (!fs.existsSync(P.win64)) throw new Error(L(`Hittar inte ${P.win64}`, `Cannot find ${P.win64}`));
+	const zip = path.join(os.tmpdir(), `PalDefender_${Date.now()}.zip`);
+	const q = (s) => `'${String(s).replace(/'/g, "''")}'`;
+	log('info', L('Palworld: laddar ner PalDefender…', 'Palworld: downloading PalDefender…'));
+	const out = await ps(
+		`$ErrorActionPreference='Stop'; [Net.ServicePointManager]::SecurityProtocol='Tls12';` +
+			`Invoke-WebRequest -UseBasicParsing -Uri 'https://github.com/Ultimeit/PalDefender/releases/latest/download/PalDefender_Windows.zip' -OutFile ${q(zip)};` +
+			`Expand-Archive -Force -Path ${q(zip)} -DestinationPath ${q(P.win64)}; Remove-Item -Force ${q(zip)}; 'ok'`,
+		180000
+	);
+	fs.rmSync(zip, { force: true });
+	if (!out || !out.includes('ok') || !palDefenderInstalled()) throw new Error(L('Kunde inte installera PalDefender – ladda ner PalDefender_Windows.zip från github.com/Ultimeit/PalDefender/releases och packa upp i ' + P.win64, 'Could not install PalDefender – download PalDefender_Windows.zip from github.com/Ultimeit/PalDefender/releases and extract it into ' + P.win64));
+	log('ok', L('Palworld: PalDefender installerat – startar med servern nästa gång', 'Palworld: PalDefender installed – loads with the server next start'));
+	return { ok: true };
+}
+
+const itemOk = (s) => /^[A-Za-z0-9_]{1,80}$/.test(String(s || ''));
+// PalDefender svarar med text; de här orden betyder att kommandot inte gick igenom.
+const failed = (r) => /unknown command|not found|invalid|error|failed|no permission|could not|cannot/i.test(r);
+
+export async function palGive(body = {}) {
+	if (!idOk(body.userId)) throw new Error(L('Välj en spelare', 'Pick a player'));
+	await probe(true);
+	if (!state.running) throw new Error(L('Servern är avstängd', 'The server is offline'));
+	const who = body.name || body.userId;
+	const replies = [];
+	if (body.kind === 'pal') {
+		if (!itemOk(body.palId)) throw new Error(L('Ogiltigt Pal-ID', 'Invalid Pal ID'));
+		const lvl = Math.min(80, Math.max(1, Math.round(Number(body.level) || 1)));
+		const r = await rcon(`givepal ${body.userId} ${body.palId} ${lvl}`);
+		if (failed(r)) throw new Error(r);
+		replies.push(r);
+		log('cmd', L(`Palworld: gav ${who} en ${body.palId} (nivå ${lvl})`, `Palworld: gave ${who} a ${body.palId} (level ${lvl})`));
+	} else {
+		const items = (Array.isArray(body.items) ? body.items : [])
+			.map((x) => ({ id: String(x?.id || '').trim(), amount: Math.round(Number(x?.amount) || 1) }))
+			.filter((x) => x.id);
+		if (!items.length) throw new Error(L('Inga föremål valda', 'No items chosen'));
+		if (items.length > 60) throw new Error(L('Högst 60 föremål åt gången', 'At most 60 items at a time'));
+		for (const x of items) {
+			if (!itemOk(x.id)) throw new Error(L(`Ogiltigt föremåls-ID: ${x.id}`, `Invalid item ID: ${x.id}`));
+			x.amount = Math.min(x.id === 'Money' ? 9999999 : 9999, Math.max(1, x.amount));
+		}
+		// Några åt gången så att raden inte blir för lång för RCON.
+		for (let i = 0; i < items.length; i += 8) {
+			const part = items.slice(i, i + 8);
+			const r = await rcon(`giveitems ${body.userId} ${part.map((x) => `${x.id}:${x.amount}`).join(' ')}`);
+			if (failed(r)) throw new Error(r);
+			replies.push(r);
+		}
+		log('cmd', L(`Palworld: gav ${who} ${items.map((x) => `${x.amount}× ${x.id}`).join(', ')}`, `Palworld: gave ${who} ${items.map((x) => `${x.amount}× ${x.id}`).join(', ')}`));
+	}
+	return { ok: true, reply: replies.filter(Boolean).join('\n') };
 }
 
 function banlist() {
