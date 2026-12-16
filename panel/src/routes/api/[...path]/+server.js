@@ -16,7 +16,8 @@ import {
 	palStatus, palStart, palStop, palKill, palRestart, palSave, palAnnounce, palPlayer,
 	palSettings, palSaveSettings, palRawIni, palSaveRawIni, palResetSetting,
 	palBackups, palBackup, palRestore, palDeleteBackup, palMods, palToggleMod, palLog,
-	palCheckUpdate, palUpdate, palUpdateJob, palSavePanelCfg, palTestWebhook
+	palCheckUpdate, palUpdate, palUpdateJob, palSavePanelCfg, palTestWebhook,
+	palGiveInfo, palGive, palEnableRcon, palInstallPalDefender
 } from '$lib/server/palworld.js';
 import { forestStatus, forestStart, forestStop, forestRestart, forestSaveConfig } from '$lib/server/forest.js';
 import {
@@ -71,6 +72,8 @@ export async function GET({ params, url }) {
 				return json(palBackups());
 			case 'palworld/mods':
 				return json(palMods());
+			case 'palworld/give':
+				return json(palGiveInfo());
 			case 'palworld/log':
 				return json(palLog(url.searchParams.get('source'), Number(url.searchParams.get('offset') ?? -1)));
 			case 'palworld/update/check':
@@ -152,6 +155,12 @@ export async function POST({ params, request }) {
 				return json(palDeleteBackup(body.name));
 			case 'palworld/mods':
 				return json(palToggleMod(body));
+			case 'palworld/give':
+				return json(await palGive(body));
+			case 'palworld/give/rcon':
+				return json(palEnableRcon());
+			case 'palworld/give/install':
+				return json(await palInstallPalDefender());
 			case 'palworld/update':
 				return json(await palUpdate({ validate: !!body.validate }));
 			case 'palworld/panel':

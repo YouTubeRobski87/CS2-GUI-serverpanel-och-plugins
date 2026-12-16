@@ -9,6 +9,7 @@
 	import PalMods from './PalMods.svelte';
 	import PalLog from './PalLog.svelte';
 	import PalUpdate from './PalUpdate.svelte';
+	import PalGive from './PalGive.svelte';
 
 	let { ctx } = $props();
 
@@ -225,6 +226,7 @@
 			</section>
 		</div>
 	{:else if sub === 'players'}
+		<div class="space-y-6">
 		<div class="grid lg:grid-cols-3 gap-6">
 			<section class="card p-5 lg:col-span-2 space-y-4">
 				<div class="flex items-center justify-between gap-3 flex-wrap">
@@ -281,6 +283,8 @@
 					</div>
 				</div>
 			</section>
+		</div>
+		<PalGive {ps} {ctx} />
 		</div>
 	{:else if sub === 'settings'}
 		<PalSettings {ps} {ctx} />
